@@ -103,12 +103,12 @@ export default function Home() {
   }
 
   const submitConsultantAnswer = async () => {
-    if (!consultantAnswer.trim() || loading) return
+    if (!consultantAnswer.trim() || loadingReply) return
     
     const lastUserMessage = [...messages].reverse()
       .find(m => m.role === 'client')?.message || ''
   
-    setLoading(true)
+    setLoadingReply(true)
     try {
       const improveRes = await fetch(`${RAILWAY_URL}/improve-ai`, {
         method: 'POST',
@@ -130,7 +130,7 @@ export default function Home() {
     } catch (error) {
       console.error('Consultant submit failed', error)
     } finally {
-      setLoading(false)
+      setLoadingReply(false)
     }
   }
 
@@ -199,6 +199,7 @@ export default function Home() {
         )}
         {latestDiff && (
           <DiffCard 
+            key={latestDiff.newPrompt}
             oldPrompt={latestDiff.oldPrompt} 
             newPrompt={latestDiff.newPrompt} 
           />
