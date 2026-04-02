@@ -14,7 +14,8 @@ export default function Home() {
     }
   ])
   const [input, setInput] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loadingReply, setLoadingReply] = useState(false)
+  const [loadingLearn, setLoadingLearn] = useState(false)
   const bottomRef = useRef(null)
   const [latestDiff, setLatestDiff] = useState(null)
   const [currentPrompt, setCurrentPrompt] = useState('Initial version')
@@ -35,7 +36,8 @@ export default function Home() {
 
   useEffect(() => {
     const handleHotkey = (e) => {
-      if (e.ctrlKey && e.shiftKey && e.key === 'C') {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'F') {
+        e.preventDefault()
         setConsultantMode(prev => !prev)
       }
     }
@@ -44,15 +46,14 @@ export default function Home() {
   }, [])
 
   const sendMessage = async () => {
-    if (!input.trim() || loading) return
-
+    if (!input.trim() || loadingReply) return
+  
     const userMessage = input.trim()
     setInput('')
     setMessages(prev => [...prev, { role: 'client', message: userMessage }])
-    setLoading(true)
-
+    setLoadingReply(true)
+  
     try {
-      
       const response = await fetch(`${RAILWAY_URL}/generate-reply`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -63,8 +64,10 @@ export default function Home() {
       })
       const data = await response.json()
       setMessages(prev => [...prev, { role: 'consultant', message: data.aiReply }])
-
-      // Trigger self-learning after the consultant reply is appended
+      setLoadingReply(false) // ✅ unblock typing NOW!!
+  
+      // Learn silently in background
+      setLoadingLearn(true)
       const improveRes = await fetch(`${RAILWAY_URL}/improve-ai`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -80,13 +83,15 @@ export default function Home() {
         newPrompt: improveData.updatedPrompt
       })
       setCurrentPrompt(improveData.updatedPrompt)
+  
     } catch (error) {
       setMessages(prev => [...prev, {
         role: 'consultant',
         message: 'Sorry, something went wrong. Please try again!'
       }])
     } finally {
-      setLoading(false)
+      setLoadingReply(false)
+      setLoadingLearn(false)
     }
   }
 
@@ -175,7 +180,7 @@ export default function Home() {
           </div>
         ))}
 
-        {loading && (
+        {loadingReply && (
           <div className="flex gap-3 flex-row">
             <div className="w-8 h-8 rounded-full bg-[#C4783A] flex-shrink-0 flex items-center justify-center text-white text-xs font-bold mt-1">
               IC
@@ -185,6 +190,11 @@ export default function Home() {
               <span className="w-2 h-2 bg-[#C4783A] rounded-full animate-bounce" style={{animationDelay: '150ms'}}></span>
               <span className="w-2 h-2 bg-[#C4783A] rounded-full animate-bounce" style={{animationDelay: '300ms'}}></span>
             </div>
+          </div>
+        )}
+        {loadingLearn && (
+          <div className="flex items-center gap-2 px-4">
+            <span className="text-xs text-[#A89880] animate-pulse">🧠 Learning from this conversation...</span>
           </div>
         )}
         {latestDiff && (
@@ -210,7 +220,7 @@ export default function Home() {
           />
           <button
             onClick={sendMessage}
-            disabled={loading || !input.trim()}
+            disabled={loadingReply || !input.trim()}
             className="bg-[#C4783A] hover:bg-[#A8622E] disabled:opacity-40 text-white rounded-xl px-4 py-3 text-sm font-medium transition-colors"
           >
             Send
@@ -264,14 +274,14 @@ export default function Home() {
               />
               <button
                 onClick={submitConsultantAnswer}
-                disabled={loading || !consultantAnswer.trim()}
+                disabled={loadingReply || !consultantAnswer.trim()}
                 className="bg-[#C4783A] hover:bg-[#A8622E] disabled:opacity-40 text-white rounded-xl px-4 py-3 text-sm font-semibold transition-colors"
               >
                 Submit & Train AI 🧠
               </button>
             </div>
 
-            <p className="text-center text-[#A89880] text-xs pb-4">Press Ctrl+Shift+C to close</p>
+            <p className="text-center text-[#A89880] text-xs pb-4">Press Ctrl+Shift+F (Win) · Cmd+Shift+F (Mac) to close</p>
           </div>
         )}
     </main>
