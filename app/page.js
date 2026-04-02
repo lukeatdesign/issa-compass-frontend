@@ -1,65 +1,279 @@
-import Image from "next/image";
+'use client'
+import { useState, useRef, useEffect } from 'react'
+import ReactMarkdown from 'react-markdown'
+import DiffCard from '../components/DiffCard'
+
+
+const RAILWAY_URL = 'https://positive-serenity-production-ddc5.up.railway.app'
 
 export default function Home() {
+  const [messages, setMessages] = useState([
+    {
+      role: 'consultant',
+      message: 'สวัสดีค่ะ! Hi there! 🌿 I\'m your Issa Compass visa assistant. How can I help you with your Thailand visa journey today?'
+    }
+  ])
+  const [input, setInput] = useState('')
+  const [loading, setLoading] = useState(false)
+  const bottomRef = useRef(null)
+  const [latestDiff, setLatestDiff] = useState(null)
+  const [currentPrompt, setCurrentPrompt] = useState('Initial version')
+  const [consultantMode, setConsultantMode] = useState(false)
+  const [consultantAnswer, setConsultantAnswer] = useState('')
+  useEffect(() => {
+    const fetchCurrentPrompt = async () => {
+      try {
+        const res = await fetch(`${RAILWAY_URL}/get-prompt`)
+        const data = await res.json()
+        setCurrentPrompt(data.prompt)
+      } catch (e) {
+        // silently fail
+      }
+    }
+    fetchCurrentPrompt()
+  }, [])
+
+  useEffect(() => {
+    const handleHotkey = (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key === 'C') {
+        setConsultantMode(prev => !prev)
+      }
+    }
+    window.addEventListener('keydown', handleHotkey)
+    return () => window.removeEventListener('keydown', handleHotkey)
+  }, [])
+
+  const sendMessage = async () => {
+    if (!input.trim() || loading) return
+
+    const userMessage = input.trim()
+    setInput('')
+    setMessages(prev => [...prev, { role: 'client', message: userMessage }])
+    setLoading(true)
+
+    try {
+      
+      const response = await fetch(`${RAILWAY_URL}/generate-reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientSequence: userMessage,
+          chatHistory: messages
+        })
+      })
+      const data = await response.json()
+      setMessages(prev => [...prev, { role: 'consultant', message: data.aiReply }])
+
+      // Trigger self-learning after the consultant reply is appended
+      const improveRes = await fetch(`${RAILWAY_URL}/improve-ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientSequence: userMessage,
+          chatHistory: messages,
+          consultantReply: data.aiReply
+        })
+      })
+      const improveData = await improveRes.json()
+      setLatestDiff({
+        oldPrompt: currentPrompt,
+        newPrompt: improveData.updatedPrompt
+      })
+      setCurrentPrompt(improveData.updatedPrompt)
+    } catch (error) {
+      setMessages(prev => [...prev, {
+        role: 'consultant',
+        message: 'Sorry, something went wrong. Please try again!'
+      }])
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault()
+      sendMessage()
+    }
+  }
+
+  const submitConsultantAnswer = async () => {
+    if (!consultantAnswer.trim() || loading) return
+    
+    const lastUserMessage = [...messages].reverse()
+      .find(m => m.role === 'client')?.message || ''
+  
+    setLoading(true)
+    try {
+      const improveRes = await fetch(`${RAILWAY_URL}/improve-ai`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientSequence: lastUserMessage,
+          chatHistory: messages,
+          consultantReply: consultantAnswer
+        })
+      })
+      const improveData = await improveRes.json()
+      setLatestDiff({
+        oldPrompt: currentPrompt,
+        newPrompt: improveData.updatedPrompt
+      })
+      setCurrentPrompt(improveData.updatedPrompt)
+      setConsultantAnswer('')
+      setConsultantMode(false)
+    } catch (error) {
+      console.error('Consultant submit failed', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.js file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="min-h-screen bg-[#F5F0E8] flex flex-col relative z-10">
+      {/* Header */}
+      <header className="bg-[#4A2C1A]">
+     <div className="max-w-2xl mx-auto px-6 py-4 flex items-center gap-3">
+        <div className="w-8 h-8 rounded-full bg-[#C4783A] flex items-center justify-center text-white text-sm font-bold">
+          IC
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+        <div>
+        <h1 className="font-display text-[#F5F0E8] font-semibold text-lg leading-none">
+        Issa Compass
+        </h1>
+          <p className="text-[#C4783A] text-xs mt-0.5">AI Visa Assistant</p>
         </div>
-      </main>
-    </div>
-  );
+        <div className="ml-auto flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full bg-[#7AAB6D] animate-pulse"></div>
+          <span className="text-[#C4783A] text-xs">Online</span>
+        </div>
+      </div>
+      </header>
+
+      {/* Chat Area */}
+      <div className="flex-1 overflow-y-auto px-4 py-6 flex flex-col gap-4 max-w-2xl w-full mx-auto">
+        {messages.map((msg, i) => (
+          <div
+            key={i}
+            className={`flex gap-3 ${msg.role === 'client' ? 'flex-row-reverse' : 'flex-row'}`}
+            style={{ animation: 'fadeUp 0.3s ease forwards', opacity: 0, animationDelay: '0.05s' }}
+          >
+            {msg.role === 'consultant' && (
+              <div className="w-8 h-8 rounded-full bg-[#C4783A] flex-shrink-0 flex items-center justify-center text-white text-xs font-bold mt-1">
+                IC
+              </div>
+            )}
+            <div
+              className={`max-w-[75%] px-4 py-3 rounded-2xl text-sm leading-relaxed ${
+                msg.role === 'client'
+                  ? 'bg-[#4A2C1A] text-[#F5F0E8] rounded-tr-sm'
+                  : 'bg-white text-[#4A2C1A] rounded-tl-sm shadow-md'
+              }`}
+            >
+              <ReactMarkdown>{msg.message}</ReactMarkdown>
+            </div>
+          </div>
+        ))}
+
+        {loading && (
+          <div className="flex gap-3 flex-row">
+            <div className="w-8 h-8 rounded-full bg-[#C4783A] flex-shrink-0 flex items-center justify-center text-white text-xs font-bold mt-1">
+              IC
+            </div>
+            <div className="bg-white px-4 py-3 rounded-2xl rounded-tl-sm shadow-sm flex gap-1 items-center">
+              <span className="w-2 h-2 bg-[#C4783A] rounded-full animate-bounce" style={{animationDelay: '0ms'}}></span>
+              <span className="w-2 h-2 bg-[#C4783A] rounded-full animate-bounce" style={{animationDelay: '150ms'}}></span>
+              <span className="w-2 h-2 bg-[#C4783A] rounded-full animate-bounce" style={{animationDelay: '300ms'}}></span>
+            </div>
+          </div>
+        )}
+        {latestDiff && (
+          <DiffCard 
+            oldPrompt={latestDiff.oldPrompt} 
+            newPrompt={latestDiff.newPrompt} 
+          />
+        )}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* Input Area */}
+      <div className="bg-white border-t border-[#E8E0D0] w-full">
+      <div className="max-w-2xl mx-auto px-4 py-3">
+        <div className="flex gap-3 items-end">
+          <textarea
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Ask about your visa..."
+            rows={1}
+            className="flex-1 resize-none bg-[#F5F0E8] rounded-xl px-4 py-3 text-sm text-[#4A2C1A] placeholder-[#A89880] focus:outline-none focus:ring-2 focus:ring-[#C4783A]/30 max-h-32"
+          />
+          <button
+            onClick={sendMessage}
+            disabled={loading || !input.trim()}
+            className="bg-[#C4783A] hover:bg-[#A8622E] disabled:opacity-40 text-white rounded-xl px-4 py-3 text-sm font-medium transition-colors"
+          >
+            Send
+          </button>
+        </div>
+        <p className="text-xs text-[#A89880] mt-2 text-center">Press Enter to send · Shift+Enter for new line</p>
+      </div>
+      </div>
+      <style jsx>{`
+        @keyframes fadeUp {
+          from { opacity: 0; transform: translateY(8px); }
+          to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideIn {
+          from { transform: translateX(100%); }
+          to { transform: translateX(0); }
+        }
+      `}</style>
+
+      {/* Consultant Side Panel */}
+        {consultantMode && (
+          <div className="fixed top-0 right-0 h-full w-80 bg-[#2C1810] shadow-2xl z-50 flex flex-col"
+            style={{ animation: 'slideIn 0.3s ease forwards' }}>
+            
+            {/* Panel Header */}
+            <div className="px-5 py-4 border-b border-[#4A2C1A] flex items-center justify-between">
+              <div>
+                <p className="text-[#C4783A] text-xs font-medium uppercase tracking-widest">Consultant Mode</p>
+                <p className="text-[#F5F0E8] text-sm font-semibold mt-0.5">Override AI Response</p>
+              </div>
+              <button onClick={() => setConsultantMode(false)}
+                className="text-[#A89880] hover:text-[#F5F0E8] text-lg transition-colors">✕</button>
+            </div>
+
+            {/* Last user message for context */}
+            <div className="px-5 py-3 border-b border-[#4A2C1A]">
+              <p className="text-[#A89880] text-xs uppercase tracking-widest mb-1">User asked~</p>
+              <p className="text-[#F5F0E8] text-xs leading-relaxed">
+                {[...messages].reverse().find(m => m.role === 'client')?.message || 'No message yet'}
+              </p>
+            </div>
+
+            {/* Consultant input */}
+            <div className="flex-1 px-5 py-4 flex flex-col gap-3">
+              <p className="text-[#A89880] text-xs uppercase tracking-widest">Your better answer~</p>
+              <textarea
+                value={consultantAnswer}
+                onChange={(e) => setConsultantAnswer(e.target.value)}
+                placeholder="Type the ideal consultant response here..."
+                className="flex-1 resize-none bg-[#4A2C1A] rounded-xl px-4 py-3 text-sm text-[#F5F0E8] placeholder-[#A89880] focus:outline-none focus:ring-2 focus:ring-[#C4783A]/30"
+              />
+              <button
+                onClick={submitConsultantAnswer}
+                disabled={loading || !consultantAnswer.trim()}
+                className="bg-[#C4783A] hover:bg-[#A8622E] disabled:opacity-40 text-white rounded-xl px-4 py-3 text-sm font-semibold transition-colors"
+              >
+                Submit & Train AI 🧠
+              </button>
+            </div>
+
+            <p className="text-center text-[#A89880] text-xs pb-4">Press Ctrl+Shift+C to close</p>
+          </div>
+        )}
+    </main>
+  )
 }
